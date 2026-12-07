@@ -1,0 +1,110 @@
+using System;
+using System.Diagnostics.CodeAnalysis;
+using System.Threading.Tasks;
+using AmazonDirectoryService.Core.ErrorResponse;
+using AmazonDirectoryService.Core.Models;
+using AmazonDirectoryService.Models;
+
+namespace AmazonDirectoryService.Errors;
+
+public sealed class SearchUsersError : ApiError
+{
+    private readonly Optional<DirectoryUnavailableException> _directoryUnavailableExceptionValue;
+
+    private readonly Optional<DsDataAccessDeniedException> _dsDataAccessDeniedExceptionValue;
+
+    private readonly Optional<InternalServerException> _internalServerExceptionValue;
+
+    private readonly Optional<ThrottlingException> _throttlingExceptionValue;
+
+    private SearchUsersError(Optional<DirectoryUnavailableException> directoryUnavailableExceptionValue,
+        Optional<DsDataAccessDeniedException> dsDataAccessDeniedExceptionValue,
+        Optional<InternalServerException> internalServerExceptionValue,
+        Optional<ThrottlingException> throttlingExceptionValue,
+        Optional<RawError> fallback) : base(fallback)
+    {
+        _directoryUnavailableExceptionValue = directoryUnavailableExceptionValue;
+        _dsDataAccessDeniedExceptionValue = dsDataAccessDeniedExceptionValue;
+        _internalServerExceptionValue = internalServerExceptionValue;
+        _throttlingExceptionValue = throttlingExceptionValue;
+    }
+
+    private static SearchUsersError AsDirectoryUnavailableException(DirectoryUnavailableException value) =>
+        new(Optional<DirectoryUnavailableException>.Some(value), default, default, default, default);
+
+    private static SearchUsersError AsDsDataAccessDeniedException(DsDataAccessDeniedException value) =>
+        new(default, Optional<DsDataAccessDeniedException>.Some(value), default, default, default);
+
+    private static SearchUsersError AsInternalServerException(InternalServerException value) =>
+        new(default, default, Optional<InternalServerException>.Some(value), default, default);
+
+    private static SearchUsersError AsThrottlingException(ThrottlingException value) =>
+        new(default, default, default, Optional<ThrottlingException>.Some(value), default);
+
+    private static SearchUsersError AsFallback(RawError value) =>
+        new(default, default, default, default, Optional<RawError>.Some(value));
+
+    public bool TryGetDirectoryUnavailableException([NotNullWhen(true)] out DirectoryUnavailableException? value) =>
+        _directoryUnavailableExceptionValue.TryGetValue(out value);
+
+    public bool TryGetDsDataAccessDeniedException([NotNullWhen(true)] out DsDataAccessDeniedException? value) =>
+        _dsDataAccessDeniedExceptionValue.TryGetValue(out value);
+
+    public bool TryGetInternalServerException([NotNullWhen(true)] out InternalServerException? value) =>
+        _internalServerExceptionValue.TryGetValue(out value);
+
+    public bool TryGetThrottlingException([NotNullWhen(true)] out ThrottlingException? value) =>
+        _throttlingExceptionValue.TryGetValue(out value);
+
+    public TResult Match<TResult>(Func<DirectoryUnavailableException, TResult> onDirectoryUnavailableException,
+        Func<DsDataAccessDeniedException, TResult> onDsDataAccessDeniedException,
+        Func<InternalServerException, TResult> onInternalServerException,
+        Func<ThrottlingException, TResult> onThrottlingException,
+        Func<RawError, TResult> otherwise) =>
+        this switch
+        {
+            _ when TryGetDirectoryUnavailableException(
+                out var directoryUnavailableExceptionValue) => onDirectoryUnavailableException(
+                directoryUnavailableExceptionValue),
+            _ when TryGetDsDataAccessDeniedException(
+                out var dsDataAccessDeniedExceptionValue) => onDsDataAccessDeniedException(
+                dsDataAccessDeniedExceptionValue),
+            _ when TryGetInternalServerException(out var internalServerExceptionValue) => onInternalServerException(
+                internalServerExceptionValue),
+            _ when TryGetThrottlingException(out var throttlingExceptionValue) => onThrottlingException(
+                throttlingExceptionValue),
+            _ when TryGetRawError(out var fallback) => otherwise(fallback),
+            _ => throw new InvalidOperationException($"{nameof(SearchUsersError)} holds no value.")
+        };
+
+    public void Match(Action<DirectoryUnavailableException> onDirectoryUnavailableException,
+        Action<DsDataAccessDeniedException> onDsDataAccessDeniedException,
+        Action<InternalServerException> onInternalServerException,
+        Action<ThrottlingException> onThrottlingException,
+        Action<RawError> otherwise)
+    {
+        if (TryGetDirectoryUnavailableException(
+            out var directoryUnavailableExceptionValue)) onDirectoryUnavailableException(
+            directoryUnavailableExceptionValue);
+        else if (TryGetDsDataAccessDeniedException(
+            out var dsDataAccessDeniedExceptionValue)) onDsDataAccessDeniedException(dsDataAccessDeniedExceptionValue);
+        else if (TryGetInternalServerException(out var internalServerExceptionValue)) onInternalServerException(
+            internalServerExceptionValue);
+        else if (TryGetThrottlingException(out var throttlingExceptionValue)) onThrottlingException(
+            throttlingExceptionValue);
+        else if (TryGetRawError(out var fallback)) otherwise(fallback);
+        else throw new InvalidOperationException($"{nameof(SearchUsersError)} holds no value.");
+    }
+
+    private static Task<SearchUsersError> Create(FailedResponse response) =>
+        response.StatusCode switch
+        {
+            400 => response.Json<DirectoryUnavailableException>().As(AsDirectoryUnavailableException),
+            403 => response.Json<DsDataAccessDeniedException>().As(AsDsDataAccessDeniedException),
+            429 => response.Json<ThrottlingException>().As(AsThrottlingException),
+            500 => response.Json<InternalServerException>().As(AsInternalServerException),
+            _ => response.RawBody().As(AsFallback)
+        };
+
+    internal static ApiErrorResponse<SearchUsersError> Response { get; } = new(Create);
+}
